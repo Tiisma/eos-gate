@@ -3,6 +3,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Discord;
 using Newtonsoft.Json;
@@ -16,7 +18,7 @@ namespace Th3Essentials.Sombreterre;
 /// <summary>
 /// Anonymous metrics (see <see cref="MetricsBook"/>): reports from the client mod over its own network
 /// channel, reports from the launcher over the HTTP API, the server's own figures every few minutes, the
-/// daily clean-up and the periodic summary on Discord.
+/// daily clean-up, the periodic summary on Discord, and each crash posted on its own channel.
 /// </summary>
 public partial class SombreterreGateSystem
 {
@@ -29,7 +31,14 @@ public partial class SombreterreGateSystem
     private const int ServerSampleMinutes = 5;
     private const int HousekeepingMinutes = 60;
 
+    /// <summary>Crashes waiting for their Discord post; past this many, new ones are only counted.</summary>
+    private const int MaxQueuedCrashes = 25;
+    /// <summary>What a Discord message shows of the trace; the whole report goes as a file.</summary>
+    private const int CrashPostTraceChars = 1500;
+
     private MetricsBook? _metrics;
+    private readonly ConcurrentQueue<JObject> _crashPosts = new();
+    private int _crashesNotPosted;
     private readonly ConcurrentDictionary<string, int> _metricsPerPlayer = new();
 
     private double _tickMsSum;
@@ -61,6 +70,8 @@ public partial class SombreterreGateSystem
         }, 0);
         sapi.Event.RegisterGameTickListener(_ => SampleServer(), ServerSampleMinutes * 60 * 1000);
         sapi.Event.RegisterGameTickListener(_ => MetricsHousekeeping(), HousekeepingMinutes * 60 * 1000);
+        if (_config.CrashChannelId != 0)
+            sapi.Event.RegisterGameTickListener(_ => PostNextCrash(), Math.Max(10, _config.CrashPostIntervalSeconds) * 1000);
         MetricsHousekeeping();
     }
 
@@ -69,7 +80,13 @@ public partial class SombreterreGateSystem
         if (_metrics == null) return false;
         try
         {
-            return _metrics.Add(kind, report, DateTime.UtcNow);
+            var record = _metrics.Store(kind, report, DateTime.UtcNow);
+            if (record != null && kind == MetricsBook.Crash && _config.CrashChannelId != 0)
+            {
+                if (_crashPosts.Count < MaxQueuedCrashes) _crashPosts.Enqueue(record);
+                else Interlocked.Increment(ref _crashesNotPosted);
+            }
+            return record != null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -160,6 +177,46 @@ public partial class SombreterreGateSystem
             }
         });
         return true;
+    }
+
+    /// <summary>
+    /// Posts the oldest crash waiting, if any: one per call, so the channel takes them one at a time. Waits
+    /// while Discord is not there.
+    /// </summary>
+    private void PostNextCrash()
+    {
+        if (_crashPosts.IsEmpty || _discord?.Client.GetChannel(_config.CrashChannelId) is not IMessageChannel channel) return;
+        if (!_crashPosts.TryDequeue(out var crash)) return;
+        var notPosted = Interlocked.Exchange(ref _crashesNotPosted, 0);
+        var (text, fileName, file) = CrashPost(crash, notPosted);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(file));
+                await channel.SendFileAsync(stream, fileName, text, allowedMentions: AllowedMentions.None);
+            }
+            catch (Exception e)
+            {
+                _sapi.Logger.Warning($"[SombreterreGate] Could not post a crash report: {e.GetType().Name}");
+            }
+        });
+    }
+
+    /// <summary>The message for one crash, and the whole report as a text file.</summary>
+    public static (string Text, string FileName, string File) CrashPost(JObject crash, int notPosted)
+    {
+        string? Field(string name) => crash[name]?.ToString();
+        var text = new StringBuilder();
+        text.Append($"**Crash** ({Field("source") ?? "?"}): {Field("errorType") ?? "unknown error"}");
+        if (Field("mod") is { } mod) text.Append($" in **{mod}**");
+        text.Append($", game {Field("gameVersion") ?? "?"}, {Field("at") ?? "?"}");
+        if (notPosted > 0) text.Append($"\n({notPosted} more crash(es) arrived while the queue was full: see `/gate metrics` and the server's metrics files.)");
+        var trace = Field("trace") ?? "";
+        if (trace.Length > CrashPostTraceChars) trace = trace[..CrashPostTraceChars] + "\n...";
+        if (trace.Length > 0) text.Append($"\n```\n{trace.Replace("```", "'''")}\n```");
+        var stamp = (Field("at") ?? "").Replace(":", "").Replace("-", "");
+        return (text.ToString(), $"crash-{(stamp.Length > 0 ? stamp : "report")}.txt", Field("report") ?? Field("trace") ?? "(no report)");
     }
 
     private IMessageChannel? MetricsChannel()

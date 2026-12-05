@@ -92,4 +92,40 @@ public class MetricsBookTests
         Assert.Contains("NVIDIA GeForce RTX 4060 Laptop GPU", summary);
         Assert.DoesNotContain("Intel(R) UHD Graphics 630", summary);
     }
+
+    [Fact]
+    public void AWholeCrashReportIsKeptWithItsModListAndPostedOneAtATime()
+    {
+        var report = string.Join("\n", new[]
+        {
+            "Game Version: v1.22.7 (Stable) + Optimum v0.4.6",
+            "02/12/2026 16:53:33: Critical error occurred in the following mod: glassmaking@2.2.0",
+            "Loaded Mods: game@1.22.7, glassmaking@2.2.0, frontiersmap@2.0.3",
+            "System.NullReferenceException: sent by alice@example.com",
+            "   at GlassMaking.AnimUtil.GetAnimatableMesh() in C:\\Users\\Alice\\src\\AnimUtil.cs:line 56"
+        }) + string.Concat(Enumerable.Repeat("\n   at Some.Frame()", 1500));
+        var record = MetricsBook.Clean(MetricsBook.Crash, new JObject
+        {
+            ["source"] = "game",
+            ["gameVersion"] = "1.22.7",
+            ["errorType"] = "System.NullReferenceException",
+            ["mod"] = "glassmaking",
+            ["trace"] = "System.NullReferenceException\nat GlassMaking.AnimUtil.GetAnimatableMesh()",
+            ["report"] = report
+        }, Now)!;
+
+        var kept = record["report"]!.ToString();
+        Assert.Contains("Loaded Mods: game@1.22.7, glassmaking@2.2.0, frontiersmap@2.0.3", kept);
+        Assert.DoesNotContain("alice@example.com", kept);
+        Assert.DoesNotContain("Alice", kept);
+        Assert.True(kept.Length > 20000);
+
+        var (text, fileName, file) = SombreterreGateSystem.CrashPost(record, 3);
+        Assert.Contains("System.NullReferenceException", text);
+        Assert.Contains("**glassmaking**", text);
+        Assert.Contains("3 more crash(es)", text);
+        Assert.True(text.Length < 2000);
+        Assert.EndsWith(".txt", fileName);
+        Assert.Equal(kept, file);
+    }
 }

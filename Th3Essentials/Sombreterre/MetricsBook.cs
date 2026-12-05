@@ -75,7 +75,9 @@ public class MetricsBook
             ["gameVersion"] = VersionField,
             ["errorType"] = Label(128),
             ["mod"] = Label(64),
-            ["trace"] = new Field(FieldType.Trace, Length: 4000)
+            ["trace"] = new Field(FieldType.Trace, Length: 4000),
+            // The whole crash as the game wrote it (version, loaded mods, every exception), for the staff to debug from.
+            ["report"] = new Field(FieldType.Trace, Length: 60000)
         },
         [Server] = new()
         {
@@ -98,8 +100,8 @@ public class MetricsBook
         new(@"[A-Za-z]:[\\/][^\s:""'<>|]*", RegexOptions.CultureInvariant),
         new(@"(?<![\w.])/(?:home|Users|root|mnt|media|var|tmp|opt|usr|run)/[^\s:""'<>|]*", RegexOptions.CultureInvariant),
         new(@"\\\\[^\s:""'<>|]+", RegexOptions.CultureInvariant),
-        // E-mail addresses, IPv4 and IPv6 addresses.
-        new(@"[\w.+-]+@[\w-]+(\.[\w-]+)+", RegexOptions.CultureInvariant),
+        // E-mail addresses (ending in a name, so a mod list such as glassmaking@2.2.0 stays), IPv4 and IPv6 addresses.
+        new(@"[\w.+-]+@[\w-]+(\.[\w-]+)*\.[A-Za-z]{2,}\b", RegexOptions.CultureInvariant),
         new(@"\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b", RegexOptions.CultureInvariant),
         new(@"\b(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}\b", RegexOptions.CultureInvariant),
         // Long tokens mixing letters and digits: player UIDs, keys, session ids, hashes. Plain code
@@ -166,17 +168,20 @@ public class MetricsBook
     }
 
     /// <summary>Cleans a report and stores it. False when nothing of it was worth keeping.</summary>
-    public bool Add(string kind, JObject? report, DateTime nowUtc)
+    public bool Add(string kind, JObject? report, DateTime nowUtc) => Store(kind, report, nowUtc) != null;
+
+    /// <summary>Cleans a report and stores it. The record stored, or null when nothing of it was worth keeping.</summary>
+    public JObject? Store(string kind, JObject? report, DateTime nowUtc)
     {
         var record = Clean(kind, report, nowUtc);
-        if (record == null) return false;
-        if (_folder == null) return true;
+        if (record == null) return null;
+        if (_folder == null) return record;
         var line = record.ToString(Formatting.None) + "\n";
         lock (_lock)
         {
             File.AppendAllText(DayFile(nowUtc), line, Encoding.UTF8);
         }
-        return true;
+        return record;
     }
 
     /// <summary>Deletes the daily files older than <paramref name="retentionDays"/>. Returns how many went.</summary>

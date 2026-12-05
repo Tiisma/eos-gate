@@ -93,7 +93,8 @@ public class GateHttpApi : IDisposable
 
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(10);
     private const int MaxBodyBytes = 4096;
-    private const int MaxMetricsBodyBytes = 16384;
+    // Room for a whole crash report (MetricsBook keeps up to 60,000 characters of it).
+    private const int MaxMetricsBodyBytes = 98304;
 
     /// <summary>Metrics reports one address may send per hour. The address is only held in memory for that hour.</summary>
     private const int MetricsPerAddressPerHour = 30;

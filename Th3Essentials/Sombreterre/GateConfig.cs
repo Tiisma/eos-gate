@@ -167,6 +167,18 @@ public class GateConfig
     /// <summary>Discord channel for the metrics summary. 0: Th3Essentials' admin log channel.</summary>
     public ulong MetricsChannelId = 0;
 
+    /// <summary>
+    /// Discord channel where each crash report is posted as it comes: what failed, the mod blamed, the
+    /// start of the trace, and the whole report as a text file. 0: crashes only appear in the summary.
+    /// </summary>
+    public ulong CrashChannelId = 0;
+
+    /// <summary>
+    /// Seconds between two crash posts, so a wave of crashes reaches the channel one at a time. Crashes
+    /// past the queue's limit are kept on the server and counted in the next post.
+    /// </summary>
+    public int CrashPostIntervalSeconds = 60;
+
     /// <summary>Pack name shown in the manifest.</summary>
     public string PackName = "Sombreterre";
 

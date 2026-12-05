@@ -82,7 +82,9 @@ What it does not protect against: whoever controls the server machine controls t
      "MetricsEnabled": true,
      "MetricsRetentionDays": 30,
      "MetricsSummaryDays": 7,
-     "MetricsChannelId": 0
+     "MetricsChannelId": 0,
+     "CrashChannelId": 0,
+     "CrashPostIntervalSeconds": 60
    }
    ```
 
@@ -166,7 +168,7 @@ The menu also offers **Creative world**: one creative-mode world per player, cre
 Players are asked once, in the launcher, whether they agree to send anonymous technical data; nothing is sent until they answer, and they can change their mind in the launcher's settings. When they agree:
 
 - the **launcher** posts to `POST /api/metrics`: its version, the game and Optimum versions, the operating system, CPU and GPU models, RAM rounded to the gigabyte, CPU threads, how long installing and syncing the pack took, the code of a failed launch, and its own crashes;
-- the **client mod** sends over its `sombreterremetrics` channel, once per session and ten minutes into play: frame rate (average and lowest, by the second, after the first minute), time to join, memory in use and the graphics card the game renders with. On a laptop with two cards that is the one the game picked, which the launcher, seeing only its own browser's card, cannot tell; the `/gate metrics` summary therefore lists the game's cards. The game's crashes are reported by the launcher from the last crash in `client-crash.log`: once the game has closed, or at the next Play when the launcher was closed or the gate unreachable at the time, and never twice.
+- the **client mod** sends over its `sombreterremetrics` channel, once per session and ten minutes into play: frame rate (average and lowest, by the second, after the first minute), time to join, memory in use and the graphics card the game renders with. On a laptop with two cards that is the one the game picked, which the launcher, seeing only its own browser's card, cannot tell; the `/gate metrics` summary therefore lists the game's cards. The game's crashes are reported by the launcher from the last crash in `client-crash.log`: once the game has closed, or at the next Play when the launcher was closed or the gate unreachable at the time, and never twice. Each report holds a summary (error, mod blamed, trace) and the whole crash as the game wrote it (game version, loaded mods, every exception), cleaned of paths, account names, addresses and tokens.
 
 The gate also records the server's own figures every five minutes: time between ticks (average and worst), memory, players online and uptime.
 
@@ -178,6 +180,8 @@ What is kept, and what is not:
 - Records are written in `ModData/SombreterreMetrics/`, one file per UTC day, and deleted after `MetricsRetentionDays` (30).
 
 Every `MetricsSummaryDays` (7) the gate posts a summary in `MetricsChannelId`, or Th3Essentials' admin log channel when it is 0: median frame rate, join times and memory, the most common hardware, launch errors, the most frequent crashes and the server's tick times. `/gate metrics [days]` shows it and posts it at once. `MetricsEnabled: false` refuses reports and records nothing.
+
+With `CrashChannelId` set, each crash is also posted in that channel as it arrives: the error, the mod blamed, the game version and the start of the trace, with the whole report attached as a text file. Posts go out one every `CrashPostIntervalSeconds` (60), so a wave of crashes arrives one at a time; at most 25 wait, and any beyond are counted in the next post and kept in the metrics files. With `CrashChannelId` at 0, crashes only appear in the summary.
 
 ## Going online
 
