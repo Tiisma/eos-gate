@@ -78,4 +78,18 @@ public class MetricsBookTests
         Assert.True(summary.Length < 2000);
         Directory.Delete(folder, true);
     }
+
+    [Fact]
+    public void TheSummaryNamesTheCardTheGameRendersWithNotTheLaunchersGuess()
+    {
+        var book = new MetricsBook(null);
+        var records = new List<JObject>
+        {
+            MetricsBook.Clean(MetricsBook.Client, new JObject { ["fpsAvg"] = 60, ["gpu"] = "NVIDIA GeForce RTX 4060 Laptop GPU" }, Now)!,
+            MetricsBook.Clean(MetricsBook.Launcher, new JObject { ["gpu"] = "Intel(R) UHD Graphics 630" }, Now)!
+        };
+        var summary = MetricsBook.Summary(records, 7);
+        Assert.Contains("NVIDIA GeForce RTX 4060 Laptop GPU", summary);
+        Assert.DoesNotContain("Intel(R) UHD Graphics 630", summary);
+    }
 }

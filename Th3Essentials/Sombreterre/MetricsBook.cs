@@ -65,7 +65,8 @@ public class MetricsBook
             ["fpsAvg"] = Number(2000),
             ["fpsMin"] = Number(2000),
             ["joinSeconds"] = Number(3600),
-            ["memoryMb"] = Number(1048576)
+            ["memoryMb"] = Number(1048576),
+            ["gpu"] = Label(96)
         },
         [Crash] = new()
         {
@@ -248,6 +249,9 @@ public class MetricsBook
             text.AppendLine($"FPS: median {Median(client, "fpsAvg")}, lowest 10% of minimums {Percentile(client, "fpsMin", 0.1)}");
             text.AppendLine($"Joining: median {Median(client, "joinSeconds")} s, slowest 10% {Percentile(client, "joinSeconds", 0.9)} s");
             text.AppendLine($"Memory: median {Median(client, "memoryMb")} MB");
+            // The card the game renders with. The launcher's own guess (the browser's card) is often the
+            // integrated one on laptops, so it is kept in the records but not shown.
+            text.AppendLine($"GPUs: {Top(client, "gpu", 3)}");
         }
 
         if (launcher.Count > 0)
@@ -255,7 +259,6 @@ public class MetricsBook
             text.AppendLine($"__Launcher__ ({launcher.Count} report(s))");
             text.AppendLine($"Installing: median {Median(launcher, "installSeconds")} s. Syncing the pack: median {Median(launcher, "syncSeconds")} s");
             text.AppendLine($"RAM: median {Median(launcher, "ramGb")} GB. OS: {Top(launcher, "os", 3)}");
-            text.AppendLine($"GPUs: {Top(launcher, "gpu", 3)}");
             var errors = Top(launcher, "launchError", 3);
             if (errors != "-") text.AppendLine($"Launch errors: {errors}");
         }

@@ -132,6 +132,9 @@ After changing it, run `/gate reloadpack`; the server log names the version in e
 
 Mods a player may choose to add, shaders for instance, go in `SombreterrePackOptional/` (`OptionalPackFolders`) in the server's data folder. After `/gate reloadpack`, they appear in the launcher under **Optional mods**, with the name and description from their `modinfo.json`.
 
+- **Categories.** A mod in a subfolder, `SombreterrePackOptional/Shaders/vspt.zip` for instance, is listed under that subfolder's name (at most 64 characters). Mods at the folder's top level come last, under "Other". Two archives of the same file name in different subfolders cannot both be served: the second is skipped.
+- **Not with Optimum.** The mods in `OptimumIncompatibleModIds` (by default `vspt`, `vsptmaterials`, `vsptruntime`, `vsptruntimelinux`) are marked `"optimumCompatible": false`. The launcher greys them out and never installs them while a player has Optimum on, and gives them back once it is off.
+
 The launcher keeps a player's `Mods` folder to the server's mods and the optional ones they chose: anything else is moved to `Mods-disabled/` in their installation at each Play. That is a convenience, on the player's own machine. What the server enforces is Stratum's `ClientModPolicy`: turn it on with `StrictWhitelist`, and list `sombreterregate` and every optional mod in `AllowModIds`. The server log lists the optional mods at each pack rebuild.
 
 ## The main menu and its backgrounds
@@ -163,7 +166,7 @@ The menu also offers **Creative world**: one creative-mode world per player, cre
 Players are asked once, in the launcher, whether they agree to send anonymous technical data; nothing is sent until they answer, and they can change their mind in the launcher's settings. When they agree:
 
 - the **launcher** posts to `POST /api/metrics`: its version, the game and Optimum versions, the operating system, CPU and GPU models, RAM rounded to the gigabyte, CPU threads, how long installing and syncing the pack took, the code of a failed launch, and its own crashes;
-- the **client mod** sends over its `sombreterremetrics` channel, once per session and ten minutes into play: frame rate (average and lowest, by the second, after the first minute), time to join and memory in use. The game's crashes are reported by the launcher once the game has closed, from `client-crash.log`.
+- the **client mod** sends over its `sombreterremetrics` channel, once per session and ten minutes into play: frame rate (average and lowest, by the second, after the first minute), time to join, memory in use and the graphics card the game renders with. On a laptop with two cards that is the one the game picked, which the launcher, seeing only its own browser's card, cannot tell; the `/gate metrics` summary therefore lists the game's cards. The game's crashes are reported by the launcher from the last crash in `client-crash.log`: once the game has closed, or at the next Play when the launcher was closed or the gate unreachable at the time, and never twice.
 
 The gate also records the server's own figures every five minutes: time between ticks (average and worst), memory, players online and uptime.
 

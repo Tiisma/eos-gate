@@ -146,6 +146,13 @@ public class GateConfig
     public List<string> OptionalPackFolders = new() { "SombreterrePackOptional" };
 
     /// <summary>
+    /// Optional mods that cannot run beside Optimum (VSPT replaces the renderer Optimum patches). The
+    /// launcher greys them out and never installs them while a player has Optimum on, and gives them back
+    /// once it is off.
+    /// </summary>
+    public List<string> OptimumIncompatibleModIds = new() { "vspt", "vsptmaterials", "vsptruntime", "vsptruntimelinux" };
+
+    /// <summary>
     /// Accept the anonymous metrics players agreed to send from the launcher and the client mod, and record
     /// the server's own figures. Off: reports are refused and nothing is recorded.
     /// </summary>

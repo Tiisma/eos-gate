@@ -170,6 +170,34 @@ public class SombreterreGateTests
     }
 
     [Fact]
+    public void OptionalModsTakeTheirSubfolderAsCategoryAndOptimumIncompatibleOnesAreMarked()
+    {
+        var optional = Directory.CreateTempSubdirectory("gate-categories-").FullName;
+        void Mod(string folder, string id)
+        {
+            Directory.CreateDirectory(folder);
+            using var archive = ZipFile.Open(Path.Combine(folder, id + ".zip"), ZipArchiveMode.Create);
+            using var writer = new StreamWriter(archive.CreateEntry("modinfo.json").Open());
+            writer.Write("{\"modid\":\"" + id + "\",\"version\":\"1.0.0\"}");
+        }
+        Mod(optional, "loose");
+        Mod(Path.Combine(optional, "Shaders"), "vspt");
+        Mod(Path.Combine(optional, "Shaders"), "otherlight");
+        Mod(Path.Combine(optional, "Interface"), "hud");
+
+        var pack = PackBuilder.Build("p", "1.22.7", Array.Empty<string>(), Array.Empty<string>(), new[] { optional }, optimumIncompatibleModIds: new[] { "VSPT" });
+        var entries = JObject.Parse(pack.ManifestJson)["optional"]!.ToDictionary(e => e["modid"]!.ToString());
+
+        Assert.Null(entries["loose"]["category"]);
+        Assert.Equal("Interface", entries["hud"]["category"]!.ToString());
+        Assert.Equal("Shaders", entries["vspt"]["category"]!.ToString());
+        Assert.False((bool)entries["vspt"]["optimumCompatible"]!);
+        Assert.Null(entries["otherlight"]["optimumCompatible"]);
+        Assert.True(pack.PrivateFiles.ContainsKey("vspt.zip"));
+        Directory.Delete(optional, true);
+    }
+
+    [Fact]
     public void TheManifestNamesTheOptimumVersionOnlyWhenOneIsSet()
     {
         var folder = Directory.CreateTempSubdirectory("gate-optimum-").FullName;

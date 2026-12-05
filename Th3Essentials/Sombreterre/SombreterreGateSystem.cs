@@ -514,7 +514,7 @@ public partial class SombreterreGateSystem : ModSystem, GateHttpApi.IBackend
             : Path.IsPathRooted(_config.LogoFile) ? _config.LogoFile : Path.Combine(GamePaths.DataPath, _config.LogoFile);
         var menu = string.IsNullOrWhiteSpace(_config.MenuFolder) ? null
             : Path.IsPathRooted(_config.MenuFolder) ? _config.MenuFolder : Path.Combine(GamePaths.DataPath, _config.MenuFolder);
-        var pack = PackBuilder.Build(_config.PackName, GameVersion.ShortGameVersion, folders, _config.ModDbModIds, optional, optimum, backgrounds, logo, menu);
+        var pack = PackBuilder.Build(_config.PackName, GameVersion.ShortGameVersion, folders, _config.ModDbModIds, optional, optimum, backgrounds, logo, menu, _config.OptimumIncompatibleModIds);
         _sapi.Logger.Notification($"[SombreterreGate] Pack: {pack.MenuFiles.Count(f => f.Key.StartsWith("tips"))} tip file(s), panel: {(pack.MenuFiles.Keys.Any(k => k.StartsWith("panel")) ? "yes" : "no")}.");
         _sapi.Logger.Notification($"[SombreterreGate] Pack: {pack.Backgrounds.Count} main menu background(s), {(pack.Logo == null ? "the game's own logo" : "the server's logo")}.");
         _sapi.Logger.Notification($"[SombreterreGate] Pack: Optimum {(optimum.Length == 0 ? "as built into the launcher" : optimum)}.");

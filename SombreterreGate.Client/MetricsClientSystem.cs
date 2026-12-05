@@ -6,6 +6,7 @@ using ProtoBuf;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
+using Vintagestory.Client;
 
 namespace SombreterreGate.Client;
 
@@ -33,8 +34,9 @@ public class MetricsConsentFile
 /// <summary>
 /// Anonymous game performance for the server's staff, only when the player said yes in the launcher
 /// (ModConfig/sombreterre-metrics.json). Once per session, ten minutes into play, it sends the frame rate
-/// (average and lowest, by the second, after the first minute), how long joining took and the memory in
-/// use. Nothing names the player: no name, account or path is in the report, and the server keeps no
+/// (average and lowest, by the second, after the first minute), how long joining took, the memory in
+/// use and the graphics card the game renders with (on a laptop with two, the one the game picked, which
+/// the launcher cannot see). Nothing names the player: no name, account or path is in the report, and the server keeps no
 /// address. Single player (the creative world) sends nothing.
 /// </summary>
 // ReSharper disable once UnusedType.Global
@@ -93,6 +95,8 @@ public class MetricsClientSystem : ModSystem
             ["joinSeconds"] = Math.Round(_joinSeconds, 1),
             ["memoryMb"] = Math.Round(Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0))
         };
+        var gpu = RendererName();
+        if (gpu != null) report["gpu"] = gpu;
         if (_frames.Seconds > 0)
         {
             report["fpsAvg"] = Math.Round(_frames.AverageFps, 1);
@@ -101,6 +105,30 @@ public class MetricsClientSystem : ModSystem
         _channel.SendPacket(new GateMetricsPacket { Kind = "client", Json = report.ToJsonString() });
         _capi.Logger.Notification($"{LogPrefix} Anonymous performance report sent (the player agreed in the launcher).");
         _capi.Event.UnregisterRenderer(_frames, EnumRenderStage.Done);
+    }
+
+    /// <summary>
+    /// The OpenGL renderer the game runs on, as its debug screen shows it, without the bus and
+    /// instruction set suffixes ("NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2"). Read on the main
+    /// thread, which holds the game's GL context. Null when the game does not say.
+    /// </summary>
+    private static string? RendererName()
+    {
+        try
+        {
+            const string prefix = "GC Renderer: ";
+            foreach (var line in (ScreenManager.Platform?.GetGraphicCardInfos() ?? "").Split('\n'))
+            {
+                if (!line.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                var name = line[prefix.Length..].Split('/')[0].Trim();
+                return name.Length == 0 ? null : name.Length > 96 ? name[..96] : name;
+            }
+        }
+        catch (Exception)
+        {
+            // No graphics card name, and the rest of the report still goes.
+        }
+        return null;
     }
 
     public override void Dispose()

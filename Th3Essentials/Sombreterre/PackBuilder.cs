@@ -14,6 +14,9 @@ namespace Th3Essentials.Sombreterre;
 /// Builds the pack manifest the Sombreterre launcher reads (format 1, see the launcher's
 /// src/domain/sombreterre/pack.ts) out of the .zip mods in the server's folders. Mods from the optional
 /// folders are listed apart, with their name and description, for players to choose in the launcher.
+/// An optional mod in a subfolder (SombreterrePackOptional/Shaders/vspt.zip) gets that subfolder's name
+/// as its category, which the launcher groups the list by; one the server names as unable to run beside
+/// Optimum is marked optimumCompatible: false, which the launcher never installs while Optimum is on.
 ///
 /// Server-side mods are never listed: players do not need them, and they are often the very code
 /// a server keeps to itself. Anything that is not a .zip with a readable modinfo.json is skipped
@@ -62,14 +65,18 @@ public class PackBuilder
 
     private static readonly Regex BackgroundNamePattern = new("^[A-Za-z0-9][A-Za-z0-9 _.()-]{0,99}\\.(png|jpe?g)$", RegexOptions.IgnoreCase);
 
-    public static Result Build(string packName, string gameVersion, IEnumerable<string> folders, ICollection<string> modDbModIds, IEnumerable<string>? optionalFolders = null, string optimumVersion = "", string? backgroundsFolder = null, string? logoFile = null, string? menuFolder = null)
+    /// <summary>Longest category the launcher keeps.</summary>
+    public const int MaxCategoryLength = 64;
+
+    public static Result Build(string packName, string gameVersion, IEnumerable<string> folders, ICollection<string> modDbModIds, IEnumerable<string>? optionalFolders = null, string optimumVersion = "", string? backgroundsFolder = null, string? logoFile = null, string? menuFolder = null, ICollection<string>? optimumIncompatibleModIds = null)
     {
         var result = new Result();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var moddb = new HashSet<string>(modDbModIds, StringComparer.OrdinalIgnoreCase);
+        var notWithOptimum = new HashSet<string>(optimumIncompatibleModIds ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
 
-        var entries = Collect(result, folders, seen, moddb, false);
-        var optional = Collect(result, optionalFolders ?? Array.Empty<string>(), seen, moddb, true);
+        var entries = Collect(result, folders.Where(Directory.Exists).SelectMany(folder => ZipsIn(folder, null)), seen, moddb, null);
+        var optional = Collect(result, (optionalFolders ?? Array.Empty<string>()).Where(Directory.Exists).SelectMany(OptionalZipsIn), seen, moddb, notWithOptimum);
 
         var manifest = new JObject
         {
@@ -99,58 +106,79 @@ public class PackBuilder
         return result;
     }
 
-    private static List<object> Collect(Result result, IEnumerable<string> folders, HashSet<string> seen, HashSet<string> moddb, bool optional)
+    private static IEnumerable<(string Path, string? Category)> ZipsIn(string folder, string? category) =>
+        Directory.EnumerateFiles(folder).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).Select(path => (path, category));
+
+    /// <summary>An optional folder's own files, uncategorised, then each subfolder's, under its name.</summary>
+    private static IEnumerable<(string Path, string? Category)> OptionalZipsIn(string folder)
+    {
+        var files = ZipsIn(folder, null);
+        foreach (var sub in Directory.EnumerateDirectories(folder).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+        {
+            var name = Path.GetFileName(sub).Trim();
+            if (name.Length == 0 || name.StartsWith('.')) continue;
+            files = files.Concat(ZipsIn(sub, name.Length > MaxCategoryLength ? name[..MaxCategoryLength] : name));
+        }
+        return files;
+    }
+
+    /// <param name="notWithOptimum">Null for the required mods; for optional ones, those that cannot run beside Optimum.</param>
+    private static List<object> Collect(Result result, IEnumerable<(string Path, string? Category)> zips, HashSet<string> seen, HashSet<string> moddb, HashSet<string>? notWithOptimum)
     {
         var entries = new List<object>();
-        foreach (var folder in folders.Where(Directory.Exists))
+        var optional = notWithOptimum != null;
+        foreach (var (path, category) in zips)
         {
-            foreach (var path in Directory.EnumerateFiles(folder).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+            var fileName = Path.GetFileName(path);
+            if (!fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                var fileName = Path.GetFileName(path);
-                if (!fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                {
-                    result.Skipped.Add($"{fileName}: not a .zip");
-                    continue;
-                }
-
-                var info = ReadModInfo(path);
-                if (info == null)
-                {
-                    result.Skipped.Add($"{fileName}: no readable modinfo.json");
-                    continue;
-                }
-
-                var (modid, version, side) = info.Value;
-                if (side.Equals("server", StringComparison.OrdinalIgnoreCase)) continue;
-                if (!ModIdPattern.IsMatch(modid) || !VersionPattern.IsMatch(version))
-                {
-                    result.Skipped.Add($"{fileName}: modid or version the launcher cannot read");
-                    continue;
-                }
-                if (!seen.Add(modid))
-                {
-                    result.Skipped.Add($"{fileName}: second copy of {modid}");
-                    continue;
-                }
-
-                if (moddb.Contains(modid))
-                {
-                    // Pinned to the archive the server runs, so a ModDB file that changed under the same version is refused.
-                    entries.Add(Described(new JObject { ["source"] = "moddb", ["modid"] = modid, ["version"] = version, ["sha256"] = Sha256(path) }, path, optional));
-                    if (optional) result.OptionalModIds.Add(modid);
-                    continue;
-                }
-
-                if (!FileNamePattern.IsMatch(fileName) || fileName.StartsWith('.') || fileName.Contains(".."))
-                {
-                    result.Skipped.Add($"{fileName}: file name the launcher refuses");
-                    continue;
-                }
-
-                entries.Add(Described(new JObject { ["source"] = "private", ["modid"] = modid, ["version"] = version, ["file"] = fileName, ["sha256"] = Sha256(path) }, path, optional));
-                if (optional) result.OptionalModIds.Add(modid);
-                result.PrivateFiles[fileName] = new PrivateFile { FileName = fileName, FullPath = path };
+                result.Skipped.Add($"{fileName}: not a .zip");
+                continue;
             }
+
+            var info = ReadModInfo(path);
+            if (info == null)
+            {
+                result.Skipped.Add($"{fileName}: no readable modinfo.json");
+                continue;
+            }
+
+            var (modid, version, side) = info.Value;
+            if (side.Equals("server", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!ModIdPattern.IsMatch(modid) || !VersionPattern.IsMatch(version))
+            {
+                result.Skipped.Add($"{fileName}: modid or version the launcher cannot read");
+                continue;
+            }
+            if (!seen.Add(modid))
+            {
+                result.Skipped.Add($"{fileName}: second copy of {modid}");
+                continue;
+            }
+
+            if (moddb.Contains(modid))
+            {
+                // Pinned to the archive the server runs, so a ModDB file that changed under the same version is refused.
+                entries.Add(Described(new JObject { ["source"] = "moddb", ["modid"] = modid, ["version"] = version, ["sha256"] = Sha256(path) }, path, category, notWithOptimum));
+                if (optional) result.OptionalModIds.Add(modid);
+                continue;
+            }
+
+            if (!FileNamePattern.IsMatch(fileName) || fileName.StartsWith('.') || fileName.Contains(".."))
+            {
+                result.Skipped.Add($"{fileName}: file name the launcher refuses");
+                continue;
+            }
+            // Served by file name alone: two archives of one name in different folders cannot both be.
+            if (result.PrivateFiles.ContainsKey(fileName))
+            {
+                result.Skipped.Add($"{fileName}: second file of that name");
+                continue;
+            }
+
+            entries.Add(Described(new JObject { ["source"] = "private", ["modid"] = modid, ["version"] = version, ["file"] = fileName, ["sha256"] = Sha256(path) }, path, category, notWithOptimum));
+            if (optional) result.OptionalModIds.Add(modid);
+            result.PrivateFiles[fileName] = new PrivateFile { FileName = fileName, FullPath = path };
         }
         return entries;
     }
@@ -207,11 +235,13 @@ public class PackBuilder
     }
 
     /// <summary>What a player reads about an optional mod before choosing it.</summary>
-    private static JObject Described(JObject entry, string zipPath, bool optional)
+    private static JObject Described(JObject entry, string zipPath, string? category, HashSet<string>? notWithOptimum)
     {
-        if (!optional) return entry;
+        if (notWithOptimum == null) return entry;
         entry["name"] = ReadModInfoText(zipPath, "name") ?? entry["modid"];
         entry["description"] = ReadModInfoText(zipPath, "description") ?? "";
+        if (category != null) entry["category"] = category;
+        if (notWithOptimum.Contains(entry["modid"]!.ToString())) entry["optimumCompatible"] = false;
         return entry;
     }
 
