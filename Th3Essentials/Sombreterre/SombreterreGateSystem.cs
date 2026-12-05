@@ -95,6 +95,7 @@ public partial class SombreterreGateSystem : ModSystem, GateHttpApi.IBackend
             _config.OptionalPackFolders = _config.OptionalPackFolders.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             _config.BypassPlayerUids = _config.BypassPlayerUids.Distinct().ToList();
             _config.ModDbModIds = _config.ModDbModIds.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            _config.OptimumIncompatibleModIds = _config.OptimumIncompatibleModIds.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             sapi.StoreModConfig(_config, ConfigFile);
         }
         catch (Exception e)
