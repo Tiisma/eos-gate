@@ -107,6 +107,21 @@ public class GateConfig
     /// </summary>
     public bool FreezeUntilAdmitted = true;
 
+    /// <summary>
+    /// Until a player's client has loaded the world, keep their body away from the other players and do not
+    /// tick it (no hunger, thirst or health change). A launcher that connects ahead can leave a player in
+    /// the main menu at that stage. Applies even when the gate itself is disabled.
+    /// </summary>
+    public bool HoldBeforeJoin = true;
+
+    /// <summary>
+    /// Keep the entity and collectible tag numbers the same from one server start to the next (saved in
+    /// ModData/SombreterreGate-tag-order.json), so the server data sent at connection only changes when the
+    /// content changes. A client that keeps that data between connections can then reuse it. Applies even
+    /// when the gate itself is disabled. Delete the file to start again from the game's own order.
+    /// </summary>
+    public bool StableTagOrder = true;
+
     /// <summary>After a refusal, how long the same game account is turned away straight on join.</summary>
     public int RefusalCooldownSeconds = 60;
 

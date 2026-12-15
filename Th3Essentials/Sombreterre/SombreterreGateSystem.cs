@@ -104,6 +104,12 @@ public partial class SombreterreGateSystem : ModSystem, GateHttpApi.IBackend
             return;
         }
 
+        if (_config.HoldBeforeJoin)
+        {
+            HoldBeforeJoin.Apply(sapi.Logger);
+            sapi.Event.PlayerNowPlaying += HoldBeforeJoin.Report;
+        }
+
         if (!_config.Enabled)
         {
             sapi.Logger.Notification($"[SombreterreGate] Disabled. Set Enabled in ModConfig/{ConfigFile} to turn it on.");
@@ -598,6 +604,7 @@ public partial class SombreterreGateSystem : ModSystem, GateHttpApi.IBackend
     public override void Dispose()
     {
         _api?.Dispose();
+        HoldBeforeJoin.Remove();
         base.Dispose();
     }
 }

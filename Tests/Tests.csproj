@@ -33,6 +33,15 @@
             <!-- Copied next to the tests: nothing else provides it at test time. -->
             <Private>True</Private>
         </Reference>
+        <!-- HoldBeforeJoinTests patches the server's own methods. -->
+        <Reference Include="VintagestoryLib">
+            <HintPath>$(VINTAGE_STORY_PRE)/VintagestoryLib.dll</HintPath>
+            <Private>True</Private>
+        </Reference>
+        <Reference Include="0Harmony">
+            <HintPath>$(VINTAGE_STORY_PRE)/Lib/0Harmony.dll</HintPath>
+            <Private>True</Private>
+        </Reference>
     </ItemGroup>
 
 </Project>
