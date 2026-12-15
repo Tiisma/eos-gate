@@ -128,7 +128,22 @@ The server's own whitelist (`WhitelistMode`) should stay on: it stops anyone wit
 - `"latest"`: each new Optimum release reaches players on their next Play. A release that breaks something reaches them too: set a version to go back.
 - `""` (default): the version built into the launcher.
 
-After changing it, run `/gate reloadpack`; the server log names the version in effect. The launcher checks at most every few minutes, and plays the installed build as it is when it cannot reach the server or GitHub, or when Optimum has not published the files it needs for that release.
+### Versions in testing
+
+`OptimumTestVersions` offers other releases for testing, beside the stable one:
+
+```json
+"OptimumVersion": "0.4.6",
+"OptimumTestVersions": ["0.4.8"]
+```
+
+- Players stay on `OptimumVersion` unless they pick a test release themselves, in the launcher's **Settings**, where the versions are tagged **Stable** and **In testing**. The list only shows when there is something to test.
+- Only exact versions are accepted, not `"latest"`. The pack manifest carries them as `optimumTest`; launchers that predate it ignore it and stay on the stable release.
+- To promote a release, move it to `OptimumVersion` and take it off the list. To withdraw one, take it off the list: its testers go back to the stable release on their next Play.
+
+### Applying a change
+
+After changing either setting, run `/gate reloadpack`: it reads both again from the file, with no restart. The other settings of `SombreterreGate.json` still need one. The server log names the versions in effect. The launcher checks at most every few minutes, and plays the installed build as it is when it cannot reach the server or GitHub, or when Optimum has not published the files it needs for that release.
 
 ## Optional client mods
 

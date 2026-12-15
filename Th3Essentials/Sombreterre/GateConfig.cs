@@ -68,6 +68,13 @@ public class GateConfig
     public string OptimumVersion = "";
 
     /// <summary>
+    /// Optimum releases offered for testing beside <see cref="OptimumVersion"/>, such as "0.4.8". The
+    /// launcher lists them in its settings, tagged as in testing; everyone else stays on OptimumVersion.
+    /// A player whose test release is taken off this list goes back to OptimumVersion on their next Play.
+    /// </summary>
+    public List<string> OptimumTestVersions = new();
+
+    /// <summary>
     /// How long after entering the world a player may be disconnected. Disconnecting a client within
     /// about two seconds of that crashes it (TextureAtlasManager.RegenMipMaps), whoever does it. A
     /// refused player waits out the rest of this, held on the spot.

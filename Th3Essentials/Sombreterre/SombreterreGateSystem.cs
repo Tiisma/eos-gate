@@ -163,6 +163,7 @@ public partial class SombreterreGateSystem : ModSystem, GateHttpApi.IBackend
                 .WithDescription("Rebuild the launcher pack from the mod folders")
                 .HandleWith(_ =>
                 {
+                    ReloadOptimumVersions();
                     RebuildPack();
                     Audit($"Pack rebuilt: {_pack.PrivateFiles.Count} private mod(s), {_pack.Skipped.Count} skipped.");
                     return TextCommandResult.Success($"Pack rebuilt: {_pack.PrivateFiles.Count} private mod(s), {_pack.Skipped.Count} skipped (see server log).");
@@ -497,6 +498,25 @@ public partial class SombreterreGateSystem : ModSystem, GateHttpApi.IBackend
         _ => Lang.Get("th3essentials:gate-kick-discord-unavailable")
     };
 
+    /// <summary>
+    /// Reads the Optimum versions again from the config file, so promoting or withdrawing a release
+    /// needs no server restart. Nothing else is reloaded: the rest is in use since the start.
+    /// </summary>
+    private void ReloadOptimumVersions()
+    {
+        try
+        {
+            var onDisk = _sapi.LoadModConfig<GateConfig>(ConfigFile);
+            if (onDisk == null) return;
+            _config.OptimumVersion = onDisk.OptimumVersion ?? "";
+            _config.OptimumTestVersions = onDisk.OptimumTestVersions ?? new();
+        }
+        catch (Exception e)
+        {
+            _sapi.Logger.Error($"[SombreterreGate] Could not read {ConfigFile}, Optimum versions left as they were: {e.Message}");
+        }
+    }
+
     private void RebuildPack()
     {
         var folders = new[] { Path.Combine(GamePaths.DataPath, "Mods") }
@@ -515,10 +535,10 @@ public partial class SombreterreGateSystem : ModSystem, GateHttpApi.IBackend
             : Path.IsPathRooted(_config.LogoFile) ? _config.LogoFile : Path.Combine(GamePaths.DataPath, _config.LogoFile);
         var menu = string.IsNullOrWhiteSpace(_config.MenuFolder) ? null
             : Path.IsPathRooted(_config.MenuFolder) ? _config.MenuFolder : Path.Combine(GamePaths.DataPath, _config.MenuFolder);
-        var pack = PackBuilder.Build(_config.PackName, GameVersion.ShortGameVersion, folders, _config.ModDbModIds, optional, optimum, backgrounds, logo, menu, _config.OptimumIncompatibleModIds);
+        var pack = PackBuilder.Build(_config.PackName, GameVersion.ShortGameVersion, folders, _config.ModDbModIds, optional, optimum, backgrounds, logo, menu, _config.OptimumIncompatibleModIds, _config.OptimumTestVersions);
         _sapi.Logger.Notification($"[SombreterreGate] Pack: {pack.MenuFiles.Count(f => f.Key.StartsWith("tips"))} tip file(s), panel: {(pack.MenuFiles.Keys.Any(k => k.StartsWith("panel")) ? "yes" : "no")}.");
         _sapi.Logger.Notification($"[SombreterreGate] Pack: {pack.Backgrounds.Count} main menu background(s), {(pack.Logo == null ? "the game's own logo" : "the server's logo")}.");
-        _sapi.Logger.Notification($"[SombreterreGate] Pack: Optimum {(optimum.Length == 0 ? "as built into the launcher" : optimum)}.");
+        _sapi.Logger.Notification($"[SombreterreGate] Pack: Optimum {(optimum.Length == 0 ? "as built into the launcher" : optimum)}, in testing: {(PackBuilder.OptimumTestVersions(_config.OptimumTestVersions, optimum, new()) is { Count: > 0 } testing ? string.Join(", ", testing) : "none")}.");
         if (pack.OptionalModIds.Count > 0) _sapi.Logger.Notification($"[SombreterreGate] Pack: optional client mods {string.Join(", ", pack.OptionalModIds)}. With Stratum's ClientModPolicy on, list them in its AllowModIds.");
         foreach (var skipped in pack.Skipped) _sapi.Logger.Notification($"[SombreterreGate] Pack: skipped {skipped}");
         lock (_packLock) _pack = pack;

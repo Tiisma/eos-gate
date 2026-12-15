@@ -210,6 +210,21 @@ public class SombreterreGateTests
     }
 
     [Fact]
+    public void TheManifestOffersExactTestVersionsBesideTheStableOne()
+    {
+        PackBuilder.Result Build(params string[] testing) => PackBuilder.Build("p", "1.22.7", Array.Empty<string>(), Array.Empty<string>(), null, "0.4.6", optimumTestVersions: testing);
+
+        var pack = Build("0.4.8", " 0.4.7 ", "0.4.8", "0.4.6", "latest", "v0.5", "");
+        var manifest = JObject.Parse(pack.ManifestJson);
+        Assert.Equal("0.4.6", manifest["optimum"]!.ToString());
+        Assert.Equal(new[] { "0.4.8", "0.4.7" }, manifest["optimumTest"]!.Select(v => v.ToString()));
+        Assert.Equal(2, pack.Skipped.Count);
+
+        Assert.Null(JObject.Parse(Build("0.4.6").ManifestJson)["optimumTest"]);
+        Assert.Null(JObject.Parse(Build().ManifestJson)["optimumTest"]);
+    }
+
+    [Fact]
     public void BackgroundsAreListedWithTheirDigestAndOddFilesAreSkipped()
     {
         var folder = Directory.CreateTempSubdirectory("gate-bg-").FullName;

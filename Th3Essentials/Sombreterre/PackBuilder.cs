@@ -56,6 +56,26 @@ public class PackBuilder
     /// <summary>True for a value <see cref="GateConfig.OptimumVersion"/> may hold: empty, "latest", or a plain three-part version.</summary>
     public static bool IsOptimumVersion(string value) => value.Length == 0 || OptimumVersionPattern.IsMatch(value);
 
+    /// <summary>Most test releases one pack offers; the launcher keeps no more.</summary>
+    public const int MaxOptimumTestVersions = 10;
+
+    /// <summary>
+    /// The test releases players may pick: exact versions only ("latest" would change under a tester),
+    /// without duplicates or the stable one. What is left out is named in <paramref name="refused"/>.
+    /// </summary>
+    public static List<string> OptimumTestVersions(IEnumerable<string>? values, string stable, List<string> refused)
+    {
+        var kept = new List<string>();
+        foreach (var value in (values ?? Array.Empty<string>()).Select(v => v?.Trim() ?? "").Where(v => v.Length > 0))
+        {
+            if (value == stable || kept.Contains(value)) continue;
+            if (value == "latest" || !IsOptimumVersion(value)) refused.Add($"Optimum test version '{value}': not a version like 0.4.8");
+            else if (kept.Count == MaxOptimumTestVersions) refused.Add($"Optimum test version '{value}': more than {MaxOptimumTestVersions}");
+            else kept.Add(value);
+        }
+        return kept;
+    }
+
     /// <summary>Most backgrounds one pack lists, and the largest one it accepts, so a folder dropped there by mistake cannot slow every launch.</summary>
     public const int MaxBackgrounds = 100;
     public const long MaxBackgroundBytes = 8 * 1024 * 1024;
@@ -68,7 +88,7 @@ public class PackBuilder
     /// <summary>Longest category the launcher keeps.</summary>
     public const int MaxCategoryLength = 64;
 
-    public static Result Build(string packName, string gameVersion, IEnumerable<string> folders, ICollection<string> modDbModIds, IEnumerable<string>? optionalFolders = null, string optimumVersion = "", string? backgroundsFolder = null, string? logoFile = null, string? menuFolder = null, ICollection<string>? optimumIncompatibleModIds = null)
+    public static Result Build(string packName, string gameVersion, IEnumerable<string> folders, ICollection<string> modDbModIds, IEnumerable<string>? optionalFolders = null, string optimumVersion = "", string? backgroundsFolder = null, string? logoFile = null, string? menuFolder = null, ICollection<string>? optimumIncompatibleModIds = null, IEnumerable<string>? optimumTestVersions = null)
     {
         var result = new Result();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -87,6 +107,8 @@ public class PackBuilder
             ["optional"] = JArray.FromObject(optional)
         };
         if (optimumVersion.Length > 0 && IsOptimumVersion(optimumVersion)) manifest["optimum"] = optimumVersion;
+        var testVersions = OptimumTestVersions(optimumTestVersions, optimumVersion, result.Skipped);
+        if (testVersions.Count > 0) manifest["optimumTest"] = JArray.FromObject(testVersions);
         var backgrounds = CollectBackgrounds(result, backgroundsFolder);
         if (backgrounds.Count > 0) manifest["backgrounds"] = backgrounds;
         var menu = CollectMenuFiles(result, menuFolder);
