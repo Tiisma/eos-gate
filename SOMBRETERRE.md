@@ -23,6 +23,8 @@ How it is protected:
 - Launchers older than `MinLauncherVersion` are refused.
 - Every link, first join, refusal and revocation is written to the server log and, when Th3Essentials has an `AdminLogChannelId`, to that Discord channel.
 - Mods from the ModDB are pinned to the SHA-256 of the archive the server runs.
+- **A player connecting ahead stays out of the world** (`HoldBeforeJoin`, on by default, applies even with the gate disabled). The game puts a player's body in the world as soon as they are identified, long before their client has loaded it; a launcher that connects ahead keeps them in the main menu at that stage for as long as they like. Until their client has loaded the world, their body is sent to no other player and not ticked (no hunger, thirst or health change). The server log reports, at the join, how many ticks were skipped and how many sends withheld.
+- **The server data stays the same from one start to the next** (`StableTagOrder`, on by default, applies even with the gate disabled). The game numbers entity and item tags in the order it meets them while it builds the types on several threads, so the numbers, and the data every client receives at connection, changed at each start. The gate registers last start's tags first, in their order (`ModData/SombreterreGate-tag-order.json`); new tags go after them. The data then only changes when the content does, so a client that keeps it between connections can use it again. Delete the file to start again from the game's own order (a tag a removed mod left there stays registered until then; the entity registry holds 256).
 
 What it does not protect against: whoever controls the server machine controls the mods every player installs, and the pack's SHA-256 values are computed by that same machine. Treat its security (below) as the security of every player's computer.
 
@@ -68,6 +70,8 @@ What it does not protect against: whoever controls the server machine controls t
      "TicketLifetimeSeconds": 21600,
      "TicketSessionHours": 12,
      "FreezeUntilAdmitted": true,
+     "HoldBeforeJoin": true,
+     "StableTagOrder": true,
      "AutoWhitelist": true,
      "RefusalCooldownSeconds": 60,
      "TokenIdleDays": 60,
@@ -162,9 +166,9 @@ Without the hook (an older launcher), the client mod changes the menu once the p
 
 The **Play** button reads the server address from the ticket file the launcher writes before each launch (launcher 0.1.3 and later); the client mod leaves that file in place. Without it, Play is not shown. Since the player may sit in the settings before choosing Play, `TicketLifetimeSeconds` defaults to 6 hours; an unused ticket only sits in that player's game folder. While the game is open the launcher asks for a new ticket at half that lifetime, so Play keeps working after the player leaves the server, as long as the launcher stays open.
 
-The menu also offers **Creative world**: one creative-mode world per player, created the first time, saved as `Saves/eos-creative.vcdbs`, played alone with the player's mods. No other world can be created or opened.
+The **creative world** opens from the launcher's home screen (its Creative world button), not from this menu: one creative-mode world per player, saved as `Saves/eos-creative.vcdbs`, played alone with the player's mods. The launcher starts the game with `--openWorld eos-creative`; the game creates the world in creative building the first time, and the client mod keeps the player in creative mode there. No other world can be created or opened.
 
-**Menu layout and texts from the server.** The client mod replaces the game's left bar with a column of buttons in the middle of the screen (Play, Creative world, Settings, Quit) and removes the account links and version text at the bottom left. Its texts come from `SombreterreMenu/` (`MenuFolder`) in the server's data folder, after `/gate reloadpack`:
+**Menu layout and texts from the server.** The client mod replaces the game's left bar with a column of buttons in the middle of the screen (Play, Settings, Quit) and removes the account links and version text at the bottom left. Its texts come from `SombreterreMenu/` (`MenuFolder`) in the server's data folder, after `/gate reloadpack`:
 
 - `tips.txt`: one tip per line, shown in turn at the bottom of the menu, a new one every 15 seconds. Empty lines and lines starting with `#` are skipped.
 - `panel.txt`: the panel on the right, in the game's rich text (`<strong>`, `<i>`, `<font color="#c8a060">`, `<br>`, `<a href="https://...">link</a>`). Without it there is no panel. Only `https://` links open.

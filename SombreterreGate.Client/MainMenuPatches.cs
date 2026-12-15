@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -11,20 +10,18 @@ using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
 using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
-using Vintagestory.Common;
-using Vintagestory.Server;
 
 namespace SombreterreGate.Client;
 
 /// <summary>
-/// The Exiles of Shadowland main menu: Play (back to the server), one creative world to build in alone,
-/// Settings and Quit, over the server's own backgrounds. The game's single player screens, multiplayer,
-/// the server dashboard, mods and credits are not offered.
+/// The Exiles of Shadowland main menu: Play (back to the server), Settings and Quit, over the server's own
+/// backgrounds. The game's single player screens, multiplayer, the server dashboard, mods and credits are
+/// not offered. The creative world opens from the launcher (game argument --openWorld eos-creative), so
+/// the menu's launch can connect to the server ahead without the player having a choice to make first.
 ///
 /// Nothing of the game's menu is rebuilt here. The game's left menu adds its buttons through
 /// GuiComposerHelpers.AddButton; in its Compose those calls are rerouted to <see cref="AddMenuButton"/>,
-/// which filters them: the single player button becomes Play, the multiplayer one opens the creative
-/// world, the ones the server does not offer are
+/// which filters them: the single player button becomes Play, the ones the server does not offer are
 /// skipped, and the next button is moved up into the place a skipped one would have taken. (Patching
 /// AddButton itself does not work: the JIT inlines that small method into the recompiled Compose.)
 /// After the menu is composed, its background is replaced by the server's pictures, which then follow one
@@ -45,17 +42,12 @@ internal static class MainMenuPatches
 {
     private const string HarmonyId = "sombreterregate.mainmenu";
 
-    private const string CreativePlayStyle = "creativebuilding";
-    private const string CreativeWorldFile = "eos-creative.vcdbs";
-    private const string CreativeWorldName = "The Exiles of Shadowland - Creative";
-
     private static readonly HashSet<string> Hidden = new() { "gameserver", "mods", "credits" };
-    private static readonly string[] Kept = { "singleplayer", "multiplayer", "settings", "quit" };
+    private static readonly string[] Kept = { "singleplayer", "settings", "quit" };
 
     private static readonly FieldInfo ScreenManagerField = AccessTools.Field(typeof(GuiCompositeMainMenuLeft), "screenManager");
     private static readonly FieldInfo BackgroundField = AccessTools.Field(typeof(GuiCompositeMainMenuLeft), "bgtex");
     private static readonly FieldInfo ComposerField = AccessTools.Field(typeof(ScreenManager), "mainMenuComposer");
-    private static readonly FieldInfo? VerifiedModsField = AccessTools.Field(typeof(ScreenManager), "verifiedMods");
     private static readonly MethodInfo? AddButtonMethod = AccessTools.Method(typeof(GuiComposerHelpers), nameof(GuiComposerHelpers.AddButton),
         new[] { typeof(GuiComposer), typeof(string), typeof(ActionConsumable), typeof(ElementBounds), typeof(CairoFont), typeof(EnumButtonStyle), typeof(string) });
 
@@ -126,7 +118,7 @@ internal static class MainMenuPatches
                 harmony.Patch(RenderMethod, prefix: new HarmonyMethod(self, nameof(BeforeRender)), transpiler: new HarmonyMethod(self, nameof(RerouteBackgroundDraw)));
             else logger.Warning("[SombreterreGate] The main menu draws its background in a way this mod does not expect; the pictures will not follow one another.");
             _applied = true;
-            logger.Notification("[SombreterreGate] Main menu trimmed to Play, the creative world, Settings and Quit.");
+            logger.Notification("[SombreterreGate] Main menu trimmed to Play, Settings and Quit.");
         }
         catch (Exception e)
         {
@@ -221,12 +213,6 @@ internal static class MainMenuPatches
                 return true;
             };
         }
-        else if (key == "multiplayer" && VerifiedModsField != null)
-        {
-            var screenManager = _screenManager;
-            text = French ? "Monde créatif" : "Creative world";
-            onClick = () => OpenCreativeWorld(screenManager);
-        }
         else if (key == "singleplayer" || key == "multiplayer" || Hidden.Contains(key))
         {
             // Take the place of the last kept button, so the next one lands right below it.
@@ -239,45 +225,6 @@ internal static class MainMenuPatches
     }
 
     private static bool French => Lang.CurrentLocale.StartsWith("fr", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Opens the player's one creative world, creating it the first time, the way the game's own --openWorld does.</summary>
-    private static bool OpenCreativeWorld(ScreenManager? screenManager)
-    {
-        if (screenManager == null) return false;
-        var style = (VerifiedModsField?.GetValue(screenManager) as IEnumerable<ModContainer>)?
-            .SelectMany(mod => mod.WorldConfig?.PlayStyles ?? Array.Empty<PlayStyle>())
-            .FirstOrDefault(candidate => candidate.Code == CreativePlayStyle);
-        if (style == null)
-        {
-            _logger?.Error($"[SombreterreGate] The game has no {CreativePlayStyle} play style; cannot open the creative world.");
-            return false;
-        }
-
-        var args = new StartServerArgs
-        {
-            SaveFileLocation = Path.Combine(GamePaths.Saves, CreativeWorldFile),
-            WorldName = CreativeWorldName,
-            PlayStyle = style.Code,
-            PlayStyleLangCode = style.LangCode,
-            WorldType = style.WorldType,
-            WorldConfiguration = style.WorldConfig,
-            AllowCreativeMode = true,
-            Language = ClientSettings.Language
-        };
-        // Only the client's copy of this class has these, and the mod is built against the server's.
-        SetClientField(args, "CreatedByPlayerName", ClientSettings.PlayerName);
-        SetClientField(args, "DisabledMods", ClientSettings.DisabledMods);
-        SetClientField(args, "ClientModPaths", new List<string>(ClientSettings.ModPaths));
-        screenManager.ConnectToSingleplayer(args);
-        return true;
-    }
-
-    private static void SetClientField(StartServerArgs args, string name, object? value)
-    {
-        var field = AccessTools.Field(typeof(StartServerArgs), name);
-        if (field != null) field.SetValue(args, value);
-        else AccessTools.Property(typeof(StartServerArgs), name)?.SetValue(args, value);
-    }
 
     /// <summary>The game's version marks every menu button, some of which are no longer there.</summary>
     private static bool SetActiveButton(GuiCompositeMainMenuLeft __instance, string key)
@@ -318,7 +265,6 @@ internal static class MainMenuPatches
                     return true;
                 }));
             }
-            if (VerifiedModsField != null) buttons.Add(("multiplayer", French ? "Monde créatif" : "Creative world", () => OpenCreativeWorld(screenManager)));
             buttons.Add(("settings", Lang.Get("mainmenu-settings"), () => (bool)OnSettingsMethod.Invoke(menu, null)!));
             buttons.Add(("quit", Lang.Get("mainmenu-quit"), menu.OnQuit));
 
