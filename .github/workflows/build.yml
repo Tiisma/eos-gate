@@ -26,8 +26,8 @@ permissions:
   contents: read
 
 env:
-  STRATUM_TAG: v1.22.7-stratum.2
-  STRATUM_ASSET: stratum-1.22.7-stratum.2-linux-x64.zip
+  STRATUM_TAG: v1.22.8-stratum.1
+  STRATUM_ASSET: stratum-1.22.8-stratum.1-linux-x64.zip
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
